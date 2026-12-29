@@ -1,0 +1,1797 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Aviary Architect 3D — Ekosistem & Konservasi Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #0b131e;
+            color: #f8fafc;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass {
+            background: rgba(13, 21, 32, 0.72);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+        }
+        .glass-pill {
+            background: rgba(20, 32, 48, 0.78);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .tool-btn {
+            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .tool-btn:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .tool-btn.active {
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.35), rgba(5, 150, 105, 0.45));
+            border-color: #34d399;
+            box-shadow: 0 0 16px rgba(16, 185, 129, 0.35);
+        }
+        .tool-btn.active-danger {
+            background: linear-gradient(135deg, rgba(239, 68, 68, 0.35), rgba(185, 28, 28, 0.45));
+            border-color: #f87171;
+            box-shadow: 0 0 16px rgba(239, 68, 68, 0.35);
+        }
+        /* Custom scrollbar for horizontal dock on small screens */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 14px;
+            height: 14px;
+            transform: translate(-50%, -50%);
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 15;
+            display: none;
+            box-shadow: 0 0 8px rgba(0,0,0,0.6);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D WebGL Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- Crosshair for First-Person Explorer Mode -->
+    <div id="crosshair"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 glass px-4 py-2 rounded-full text-xs sm:text-sm font-medium text-emerald-300 opacity-0 pointer-events-none transition-opacity duration-300 flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span id="toast-text">Siap membangun ekosistem!</span>
+    </div>
+
+    <!-- Top HUD: Brand, Ecosystem Stats & Quick Controls -->
+    <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Brand & Mode Switch -->
+        <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg text-slate-950 font-bold text-lg">
+                🦜
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">Aviary Architect <span class="text-emerald-400">3D</span></h1>
+                <p class="text-[11px] text-slate-300 hidden sm:block">Open-World Ecosystem & Dome Simulator</p>
+            </div>
+            <div class="h-6 w-px bg-white/15 mx-1"></div>
+            <button id="btn-cam-mode" onclick="toggleCameraMode()" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                <span id="cam-mode-icon">🎥</span>
+                <span id="cam-mode-label">Mode Builder</span>
+            </button>
+        </div>
+
+        <!-- Real-time Ecosystem Telemetry -->
+        <div class="glass rounded-2xl px-3.5 py-2 flex items-center gap-3 sm:gap-5 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <div class="flex items-center gap-1.5">
+                <span class="text-base">🌳</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Flora</div>
+                    <div id="stat-flora" class="text-xs sm:text-sm font-bold text-emerald-300">0</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-base">💧</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Perairan</div>
+                    <div id="stat-water" class="text-xs sm:text-sm font-bold text-sky-300">0</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-base">🦜</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Burung</div>
+                    <div id="stat-birds" class="text-xs sm:text-sm font-bold text-amber-300">0</div>
+                </div>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-base">🦌</span>
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Satwa</div>
+                    <div id="stat-animals" class="text-xs sm:text-sm font-bold text-orange-300">0</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-white/15"></div>
+            <div class="flex items-center gap-2">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400">Biodiversitas</div>
+                    <div class="flex items-center gap-1.5">
+                        <span id="stat-bio" class="text-xs sm:text-sm font-extrabold text-teal-300">0%</span>
+                        <span id="stat-rank" class="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-200 font-semibold">Perintis</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- GitHub & Save/Load Actions -->
+        <div class="glass rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+            <button onclick="exportSaveJSON()" title="Simpan Dunia (JSON)" class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs font-medium text-slate-200 flex items-center gap-1 transition">
+                <span>💾</span><span class="hidden md:inline">Save JSON</span>
+            </button>
+            <label title="Muat Dunia (JSON)" class="px-2.5 py-1.5 rounded-xl hover:bg-white/10 text-xs font-medium text-slate-200 flex items-center gap-1 cursor-pointer transition">
+                <span>📂</span><span class="hidden md:inline">Load</span>
+                <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importSaveJSON(event)">
+            </label>
+            <button onclick="toggleModal('github-modal', true)" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-white/15 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg>
+                <span>GitHub Deploy</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- First-Person Walk Helper Banner -->
+    <div id="walk-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-20 glass px-4 py-2 rounded-2xl text-xs text-slate-200 hidden items-center gap-3">
+        <span>🚶 <b>Explorer Mode:</b> Gunakan <b>WASD / Panah</b> untuk berjalan, <b>Klik & Geser</b> (atau Pointer Lock) untuk melihat sekeliling.</span>
+        <button onclick="toggleCameraMode()" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-bold">Kembali ke Builder</button>
+    </div>
+
+    <!-- Bottom Architect Dock -->
+    <footer id="builder-dock" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96%] max-w-4xl flex flex-col items-center gap-2 pointer-events-none">
+        
+        <!-- Category Tabs -->
+        <div class="glass-pill rounded-full p-1 flex items-center gap-1 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <button onclick="selectCategory('flora')" id="tab-flora" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-500 text-slate-950 transition">
+                🌿 Tumbuhan & Hutan
+            </button>
+            <button onclick="selectCategory('water')" id="tab-water" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white transition">
+                🏞️ Perairan & Lanskap
+            </button>
+            <button onclick="selectCategory('birds')" id="tab-birds" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white transition">
+                🦜 Burung Eksotis
+            </button>
+            <button onclick="selectCategory('animals')" id="tab-animals" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white transition">
+                🦌 Satwa Darat & Air
+            </button>
+            <button onclick="selectCategory('env')" id="tab-env" class="cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white transition">
+                🌤️ Waktu & Preset
+            </button>
+        </div>
+
+        <!-- Tool Palette Container -->
+        <div class="glass rounded-3xl p-2.5 w-full pointer-events-auto flex items-center justify-between gap-2">
+            <!-- Dynamic Tool Items -->
+            <div id="tool-items" class="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-1 flex-1">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Permanent Utility Controls (Rotate & Demolish) -->
+            <div class="flex items-center gap-1.5 pl-2 border-l border-white/15 shrink-0">
+                <button onclick="rotateGhost()" title="Putar Objek (Tombol R)" class="tool-btn px-3 py-2.5 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center justify-center min-w-[60px]">
+                    <span class="text-base">🔄</span>
+                    <span class="text-[10px] font-medium text-slate-300 mt-0.5">Putar [R]</span>
+                </button>
+                <button id="tool-demolish" onclick="selectTool('demolish')" title="Hapus Objek" class="tool-btn px-3 py-2.5 rounded-2xl bg-white/5 border border-white/10 flex flex-col items-center justify-center min-w-[64px]">
+                    <span class="text-base">🗑️</span>
+                    <span class="text-[10px] font-medium text-rose-300 mt-0.5">Hapus</span>
+                </button>
+            </div>
+        </div>
+    </footer>
+
+    <!-- GitHub Pages Deployment Guide Modal -->
+    <div id="github-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="glass rounded-3xl max-w-lg w-full p-6 border border-white/15 text-slate-200 relative">
+            <button onclick="toggleModal('github-modal', false)" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white">✕</button>
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-xl">🚀</div>
+                <div>
+                    <h2 class="text-lg font-bold text-white">Deploy ke GitHub Pages</h2>
+                    <p class="text-xs text-slate-400">100% Mandiri dalam 1 file <code class="text-emerald-300">index.html</code></p>
+                </div>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p>Game simulasi 3D ini dirancang tanpa dependensi build-tool maupun aset eksternal lokal sehingga bisa langsung live di web:</p>
+                <ol class="list-decimal list-inside space-y-2 bg-slate-950/60 p-4 rounded-2xl border border-white/10">
+                    <li>Buat repositori baru di <b>GitHub</b> (misal: <code class="text-emerald-300">aviary-architect-3d</code>).</li>
+                    <li>Unggah file tunggal ini dengan nama <code class="text-emerald-300">index.html</code> ke branch <code class="text-sky-300">main</code>.</li>
+                    <li>Buka menu <b>Settings → Pages</b> di repositori GitHub Anda.</li>
+                    <li>Pada bagian <b>Build and deployment → Branch</b>, pilih <code class="text-sky-300">main</code> dan folder <code class="text-sky-300">/ (root)</code>, lalu klik <b>Save</b>.</li>
+                    <li>Tunggu ±1 menit dan game Anda siap dimainkan secara online!</li>
+                </ol>
+                <p class="text-[11px] text-slate-400">💡 Tips: Gunakan fitur <b>Save JSON</b> untuk menyimpan tata letak aviary kreasi Anda ke dalam repositori.</p>
+            </div>
+            <div class="mt-5 flex justify-end">
+                <button onclick="toggleModal('github-modal', false)" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">Mengerti, Lanjut Membangun!</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. KONFIGURASI GLOBAL & STATE EKOSISTEM
+        // =========================================================================
+        let scene, camera, renderer, controls, clock;
+        let raycaster, pointer;
+        let terrainMesh, domeGroup, domeWireframe, domeGlass;
+        let sunLight, hemiLight, moonLight, atmosphereParticles;
+        let ghostGroup = null;
+        let ghostRotation = 0;
+
+        // Status Aplikasi
+        let currentCategory = 'flora';
+        let currentTool = 'rainforest_tree';
+        let cameraMode = 'builder'; // 'builder' | 'walk'
+        let currentTimeMode = 'day'; // 'day' | 'sunset' | 'night'
+        let domeExpanded = false;
+        let domeRadius = 56;
+
+        // Koleksi Entitas Dunia 3D
+        const placedObjects = []; // { id, type, x, y, z, rotY, scale, mesh }
+        const waterFeatures = []; // { type, x, z, radius, mesh, waterMat, ripples }
+        const waterfalls = [];    // { mesh, foamParticles, scrollOffset }
+        const birds = [];         // { type, mesh, leftWing, rightWing, tail, center, radius, speed, angle, height, wingPhase, state }
+        const animals = [];       // { type, mesh, legs, head, pos, targetPos, speed, homeCenter, homeRadius, phase }
+
+        // Kontrol Walk Mode
+        const moveKeys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false };
+        let walkYaw = 0, walkPitch = 0, isDraggingLook = false, prevMouseX = 0, prevMouseY = 0;
+
+        // Definisi Katalog Alat Konstruksi
+        const CATALOG = {
+            flora: [
+                { id: 'rainforest_tree', name: 'Pohon Hujan', icon: '🌳', desc: 'Kanopi raksasa bertingkat' },
+                { id: 'palm_fern', name: 'Palem & Pakis', icon: '🌴', desc: 'Vegetasi tropis eksotis' },
+                { id: 'bamboo_flower', name: 'Bambu & Bunga', icon: '🎋', desc: 'Rumpun bambu & semak warna' },
+                { id: 'forest_brush', name: 'Tanam Hutan', icon: '🌲', desc: 'Tumbuhkan 12 pohon & semak alami' }
+            ],
+            water: [
+                { id: 'koi_pond', name: 'Kolam Koi', icon: '🪷', desc: 'Kolam teratai + ikan koi hidup' },
+                { id: 'waterfall_cliff', name: 'Air Terjun', icon: '🏞️', desc: 'Tebing batu + aliran air & embun' },
+                { id: 'wooden_bridge', name: 'Jembatan Kayu', icon: '🌉', desc: 'Boardwalk di atas kolam/taman' }
+            ],
+            birds: [
+                { id: 'macaw', name: 'Burung Makaw', icon: '🦜', desc: 'Terbang melingkar di kubah' },
+                { id: 'hornbill', name: 'Rangkong', icon: '🦤', desc: 'Enggang paruh besar kanopi' },
+                { id: 'flamingo', name: 'Flamingo', icon: '🦩', desc: 'Berjalan anggun di tepi air' },
+                { id: 'peacock', name: 'Burung Merak', icon: '🦚', desc: 'Ekor kipas megah di taman' }
+            ],
+            animals: [
+                { id: 'spotted_deer', name: 'Rusa Tutul', icon: '🦌', desc: 'Merumput santai di hutan' },
+                { id: 'giant_tortoise', name: 'Kura-Kura', icon: '🐢', desc: 'Kura-kura raksasa darat' },
+                { id: 'extra_koi', name: 'Kawanan Koi', icon: '🐟', desc: 'Tambah koi ke kolam terdekat' }
+            ],
+            env: [
+                { id: 'time_day', name: 'Pagi Cerah', icon: '☀️', action: () => setTimeOfDay('day') },
+                { id: 'time_sunset', name: 'Senja Emas', icon: '🌅', action: () => setTimeOfDay('sunset') },
+                { id: 'time_night', name: 'Malam Bulan', icon: '🌕', action: () => setTimeOfDay('night') },
+                { id: 'expand_dome', name: 'Perluas Kubah', icon: '🌐', action: () => toggleDomeSize() },
+                { id: 'preset_grand', name: 'Preset Megah', icon: '✨', action: () => loadGrandPreset() },
+                { id: 'reset_world', name: 'Kosongkan', icon: '🧹', action: () => clearWorld(true) }
+            ]
+        };
+
+        // =========================================================================
+        // 2. INISIALISASI SCENE, PENCAHAYAAN PBR & MEDAN OPEN-WORLD
+        // =========================================================================
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x88c9e8);
+            scene.fog = new THREE.FogExp2(0x88c9e8, 0.0042);
+
+            camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.3, 600);
+            camera.position.set(0, 44, 86);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+            container.appendChild(renderer.domElement);
+
+            clock = new THREE.Clock();
+            raycaster = new THREE.Raycaster();
+            pointer = new THREE.Vector2();
+
+            // OrbitControls untuk Builder Mode
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI * 0.485;
+            controls.minDistance = 8;
+            controls.maxDistance = 175;
+            controls.target.set(0, 4, 0);
+
+            setupLighting();
+            buildTerrainAndMountains();
+            buildAviaryDome(domeRadius);
+            buildAtmosphereParticles();
+
+            // Render UI & Muat Preset Awal agar dunia langsung hidup dan indah
+            selectCategory('flora');
+            loadGrandPreset();
+
+            setupEventListeners();
+            animate();
+        }
+
+        function setupLighting() {
+            hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.75);
+            hemiLight.position.set(0, 80, 0);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+            sunLight.position.set(65, 95, 45);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 260;
+            const d = 85;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+
+            moonLight = new THREE.DirectionalLight(0x60a5fa, 0.0);
+            moonLight.position.set(-60, 80, -50);
+            scene.add(moonLight);
+        }
+
+        // Membuat Tekstur Rumput Prosedural PBR agar tidak polos
+        function createGrassTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#3b6e28';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 18000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const shade = Math.random();
+                ctx.fillStyle = shade > 0.6 ? '#4d8834' : (shade > 0.25 ? '#2f5a1e' : '#659b3e');
+                ctx.fillRect(x, y, 2, 4);
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(28, 28);
+            return tex;
+        }
+
+        function getTerrainHeight(x, z) {
+            const distFromCenter = Math.hypot(x, z);
+            // Bagian dalam kubah aviary relatif datar dengan kontur lembut agar mudah dibangun
+            if (distFromCenter < 72) {
+                return Math.sin(x * 0.06) * Math.cos(z * 0.06) * 0.35;
+            }
+            // Pegunungan megah di sekeliling open-world
+            const mountainFactor = Math.min((distFromCenter - 72) / 95, 1.5);
+            const ridge = Math.abs(Math.sin(x * 0.035 + z * 0.02)) * 22 + Math.cos(x * 0.02 - z * 0.04) * 14;
+            return Math.max(0, mountainFactor * mountainFactor * (28 + ridge));
+        }
+
+        function buildTerrainAndMountains() {
+            const geo = new THREE.PlaneGeometry(420, 420, 140, 140);
+            geo.rotateX(-Math.PI / 2);
+
+            const pos = geo.attributes.position;
+            const colors = [];
+            const colorGrass = new THREE.Color(0x4c8532);
+            const colorPath = new THREE.Color(0x8c7853);
+            const colorRock = new THREE.Color(0x57534e);
+            const colorSnow = new THREE.Color(0xe2e8f0);
+
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i);
+                const z = pos.getZ(i);
+                const y = getTerrainHeight(x, z);
+                pos.setY(i, y);
+
+                const dist = Math.hypot(x, z);
+                let c = colorGrass.clone();
+                // Jalan setapak melingkar alami di dalam aviary
+                if (Math.abs(dist - 24) < 1.8 || (Math.abs(x) < 1.6 && dist < 54)) {
+                    c.lerp(colorPath, 0.72);
+                } else if (y > 26) {
+                    c.lerp(colorSnow, Math.min((y - 26) / 16, 0.85));
+                } else if (y > 7) {
+                    c.lerp(colorRock, Math.min((y - 7) / 18, 0.9));
+                }
+                colors.push(c.r, c.g, c.b);
+            }
+
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            const mat = new THREE.MeshStandardMaterial({
+                map: createGrassTexture(),
+                vertexColors: true,
+                roughness: 0.88,
+                metalness: 0.04
+            });
+
+            terrainMesh = new THREE.Mesh(geo, mat);
+            terrainMesh.receiveShadow = true;
+            terrainMesh.name = 'terrain';
+            scene.add(terrainMesh);
+        }
+
+        // Kubah Rangka Lengkung Baja & Jaring Transparan Raksasa
+        function buildAviaryDome(radius) {
+            if (domeGroup) scene.remove(domeGroup);
+            domeGroup = new THREE.Group();
+
+            // Fondasi cincin beton/baja melingkar
+            const ringGeo = new THREE.TorusGeometry(radius, 0.65, 12, 96);
+            ringGeo.rotateX(Math.PI / 2);
+            const ringMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.75 });
+            const baseRing = new THREE.Mesh(ringGeo, ringMat);
+            baseRing.position.y = 0.35;
+            baseRing.receiveShadow = true;
+            domeGroup.add(baseRing);
+
+            // Struktur Geodesic Wireframe (Rangka Baja Lengkung)
+            const domeGeo = new THREE.SphereGeometry(radius, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.48);
+            const wireMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                wireframe: true,
+                roughness: 0.35,
+                metalness: 0.8
+            });
+            domeWireframe = new THREE.Mesh(domeGeo, wireMat);
+            domeWireframe.scale.set(1, 0.72, 1);
+            domeGroup.add(domeWireframe);
+
+            // Lapisan Jaring / Kaca Bio-Dome Transparan Halus
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xdbeafe,
+                transparent: true,
+                opacity: 0.06,
+                roughness: 0.15,
+                metalness: 0.1,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            domeGlass = new THREE.Mesh(domeGeo, glassMat);
+            domeGlass.scale.set(1, 0.72, 1);
+            domeGroup.add(domeGlass);
+
+            // Gerbang Masuk Lengkungan Aviary di Sisi Selatan
+            const archGeo = new THREE.TorusGeometry(4.5, 0.45, 10, 32, Math.PI);
+            const archMesh = new THREE.Mesh(archGeo, ringMat);
+            archMesh.position.set(0, 0.2, radius);
+            domeGroup.add(archMesh);
+
+            scene.add(domeGroup);
+        }
+
+        function toggleDomeSize() {
+            domeExpanded = !domeExpanded;
+            domeRadius = domeExpanded ? 74 : 56;
+            buildAviaryDome(domeRadius);
+            showToast(domeExpanded ? 'Kubah Aviary diperluas ke 74m!' : 'Kubah Aviary ukuran standar (56m)');
+        }
+
+        // Partikel Atmosfer (Serbuk Sari Siang / Kunang-Kunang Malam)
+        function buildAtmosphereParticles() {
+            const count = 450;
+            const geo = new THREE.BufferGeometry();
+            const positions = new Float32Array(count * 3);
+            for (let i = 0; i < count; i++) {
+                positions[i * 3] = (Math.random() - 0.5) * 120;
+                positions[i * 3 + 1] = 1 + Math.random() * 28;
+                positions[i * 3 + 2] = (Math.random() - 0.5) * 120;
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xfef08a,
+                size: 0.35,
+                transparent: true,
+                opacity: 0.65
+            });
+            atmosphereParticles = new THREE.Points(geo, mat);
+            scene.add(atmosphereParticles);
+        }
+
+        // =========================================================================
+        // 3. GENERATOR MODEL 3D PROSEDURAL PBR (FLORA, AIR, BURUNG & SATWA)
+        // =========================================================================
+
+        function createRainforestTree(seed = Math.random()) {
+            const group = new THREE.Group();
+            const trunkHeight = 7 + seed * 4.5;
+
+            // Batang berakar banir
+            const trunkGeo = new THREE.CylinderGeometry(0.35, 0.85, trunkHeight, 9);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.92 });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = trunkHeight / 2;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            group.add(trunk);
+
+            // Kanopi bertingkat
+            const leafColors = [0x15803d, 0x166534, 0x22c55e, 0x3f6212];
+            const tiers = 4;
+            for (let i = 0; i < tiers; i++) {
+                const rad = (3.8 - i * 0.55) * (0.9 + seed * 0.25);
+                const canopyGeo = new THREE.DodecahedronGeometry(rad, 1);
+                canopyGeo.scale(1.25, 0.52, 1.25);
+                const canopyMat = new THREE.MeshStandardMaterial({
+                    color: leafColors[i % leafColors.length],
+                    roughness: 0.78
+                });
+                const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+                const angle = i * 1.9;
+                canopy.position.set(
+                    Math.cos(angle) * (i === 0 ? 0 : 1.3),
+                    trunkHeight - 0.6 + i * 1.25,
+                    Math.sin(angle) * (i === 0 ? 0 : 1.3)
+                );
+                canopy.castShadow = true;
+                canopy.receiveShadow = true;
+                group.add(canopy);
+            }
+            return group;
+        }
+
+        function createPalmAndFern() {
+            const group = new THREE.Group();
+            const h = 5.5 + Math.random() * 2.5;
+
+            const stemGeo = new THREE.CylinderGeometry(0.16, 0.34, h, 8);
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+            const stem = new THREE.Mesh(stemGeo, stemMat);
+            stem.position.y = h / 2;
+            stem.castShadow = true;
+            group.add(stem);
+
+            const frondMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.65, side: THREE.DoubleSide });
+            for (let i = 0; i < 8; i++) {
+                const frondGeo = new THREE.ConeGeometry(0.65, 3.6, 4);
+                frondGeo.scale(1, 1, 0.22);
+                const frond = new THREE.Mesh(frondGeo, frondMat);
+                frond.position.y = h;
+                frond.rotation.y = (i / 8) * Math.PI * 2;
+                frond.rotation.z = Math.PI * 0.38;
+                frond.translateY(1.4);
+                frond.castShadow = true;
+                group.add(frond);
+            }
+
+            // Pakis purba di pangkal batang
+            for (let j = 0; j < 5; j++) {
+                const fernGeo = new THREE.ConeGeometry(0.9, 1.4, 5);
+                const fern = new THREE.Mesh(fernGeo, frondMat);
+                const a = (j / 5) * Math.PI * 2;
+                fern.position.set(Math.cos(a) * 0.85, 0.5, Math.sin(a) * 0.85);
+                fern.rotation.z = -0.35;
+                fern.rotation.y = a;
+                group.add(fern);
+            }
+            return group;
+        }
+
+        function createBambooAndFlowers() {
+            const group = new THREE.Group();
+            const bambooMat = new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.45 });
+            const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.7 });
+
+            // 6 batang bambu melengkung halus
+            for (let i = 0; i < 6; i++) {
+                const bh = 4.5 + Math.random() * 3.5;
+                const poleGeo = new THREE.CylinderGeometry(0.08, 0.11, bh, 7);
+                const pole = new THREE.Mesh(poleGeo, bambooMat);
+                const ox = (Math.random() - 0.5) * 1.4;
+                const oz = (Math.random() - 0.5) * 1.4;
+                pole.position.set(ox, bh / 2, oz);
+                pole.rotation.z = (Math.random() - 0.5) * 0.16;
+                pole.castShadow = true;
+                group.add(pole);
+
+                const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), leafMat);
+                tuft.position.set(ox, bh, oz);
+                group.add(tuft);
+            }
+
+            // Semak bunga tropis berwarna cerah
+            const flowerPalette = [0xf43f5e, 0xf59e0b, 0xec4899, 0xa855f7];
+            for (let k = 0; k < 4; k++) {
+                const bush = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), leafMat);
+                const a = (k / 4) * Math.PI * 2;
+                bush.position.set(Math.cos(a) * 1.2, 0.45, Math.sin(a) * 1.2);
+                bush.castShadow = true;
+                group.add(bush);
+
+                const blossom = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(0.28, 0),
+                    new THREE.MeshStandardMaterial({ color: flowerPalette[k], emissive: flowerPalette[k], emissiveIntensity: 0.18 })
+                );
+                blossom.position.set(Math.cos(a) * 1.2, 0.95, Math.sin(a) * 1.2);
+                group.add(blossom);
+            }
+            return group;
+        }
+
+        function createKoiPond(x, z, isGhost = false) {
+            const group = new THREE.Group();
+            const radius = 5.6;
+
+            // Tepi batu alam melingkar
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 });
+            const stoneCount = 22;
+            for (let i = 0; i < stoneCount; i++) {
+                const a = (i / stoneCount) * Math.PI * 2;
+                const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65 + (i % 3) * 0.2, 0), rockMat);
+                stone.scale.set(1.2, 0.65, 1.0);
+                stone.position.set(Math.cos(a) * radius, 0.28, Math.sin(a) * radius);
+                stone.rotation.y = a;
+                stone.castShadow = true;
+                stone.receiveShadow = true;
+                group.add(stone);
+            }
+
+            // Dasar kolam gelap kebiruan
+            const bedGeo = new THREE.CircleGeometry(radius - 0.15, 32);
+            bedGeo.rotateX(-Math.PI / 2);
+            const bedMat = new THREE.MeshStandardMaterial({ color: 0x0f293a, roughness: 0.9 });
+            const bed = new THREE.Mesh(bedGeo, bedMat);
+            bed.position.y = 0.06;
+            group.add(bed);
+
+            // Permukaan air reflektif transparan
+            const waterGeo = new THREE.CircleGeometry(radius - 0.1, 32);
+            waterGeo.rotateX(-Math.PI / 2);
+            const waterMat = new THREE.MeshPhysicalMaterial({
+                color: 0x0ea5e9,
+                transparent: true,
+                opacity: isGhost ? 0.45 : 0.76,
+                roughness: 0.12,
+                metalness: 0.25
+            });
+            const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.y = 0.24;
+            waterMesh.receiveShadow = true;
+            group.add(waterMesh);
+
+            // Daun teratai & bunga teratai
+            const padMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.6 });
+            const lotusMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0xf472b6, emissiveIntensity: 0.2 });
+            for (let p = 0; p < 5; p++) {
+                const pa = p * 1.3;
+                const pr = 1.6 + (p % 3) * 1.1;
+                const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 12), padMat);
+                pad.position.set(Math.cos(pa) * pr, 0.27, Math.sin(pa) * pr);
+                group.add(pad);
+
+                if (p % 2 === 0) {
+                    const lotus = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.28, 6), lotusMat);
+                    lotus.position.set(Math.cos(pa) * pr, 0.38, Math.sin(pa) * pr);
+                    group.add(lotus);
+                }
+            }
+
+            if (!isGhost) {
+                waterFeatures.push({ type: 'pond', x, z, radius, mesh: waterMesh, waterMat });
+                // Tambahkan 4 ikan koi berenang otomatis di dalam kolam baru
+                for (let k = 0; k < 4; k++) {
+                    spawnAnimal('extra_koi', x + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3, 0, true);
+                }
+            }
+            return group;
+        }
+
+        function createWaterfallCliff(x, z, rotY = 0, isGhost = false) {
+            const group = new THREE.Group();
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
+            const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.85 });
+
+            // Formasi tebing bertingkat
+            const cliff1 = new THREE.Mesh(new THREE.DodecahedronGeometry(4.4, 1), rockMat);
+            cliff1.scale.set(1.4, 1.8, 1.1);
+            cliff1.position.set(0, 4.2, -1.5);
+            cliff1.castShadow = true;
+            cliff1.receiveShadow = true;
+            group.add(cliff1);
+
+            const cliff2 = new THREE.Mesh(new THREE.DodecahedronGeometry(3.2, 1), rockMat);
+            cliff2.scale.set(1.2, 1.3, 1.0);
+            cliff2.position.set(-2.6, 2.6, -0.8);
+            cliff2.castShadow = true;
+            group.add(cliff2);
+
+            const cliff3 = new THREE.Mesh(new THREE.DodecahedronGeometry(3.0, 1), mossMat);
+            cliff3.scale.set(1.2, 1.2, 1.0);
+            cliff3.position.set(2.7, 2.4, -0.8);
+            cliff3.castShadow = true;
+            group.add(cliff3);
+
+            // Kolam tampungan di dasar air terjun
+            const basinGeo = new THREE.CircleGeometry(4.3, 28);
+            basinGeo.rotateX(-Math.PI / 2);
+            const basinMat = new THREE.MeshPhysicalMaterial({
+                color: 0x0284c7,
+                transparent: true,
+                opacity: isGhost ? 0.45 : 0.82,
+                roughness: 0.1
+            });
+            const basin = new THREE.Mesh(basinGeo, basinMat);
+            basin.position.set(0, 0.22, 2.4);
+            group.add(basin);
+
+            // Aliran Air Terjun Vertikal
+            const fallGeo = new THREE.PlaneGeometry(2.6, 7.2, 8, 16);
+            const fallMat = new THREE.MeshPhysicalMaterial({
+                color: 0xe0f2fe,
+                emissive: 0x38bdf8,
+                emissiveIntensity: 0.25,
+                transparent: true,
+                opacity: isGhost ? 0.4 : 0.78,
+                roughness: 0.15,
+                side: THREE.DoubleSide
+            });
+            const fallMesh = new THREE.Mesh(fallGeo, fallMat);
+            fallMesh.position.set(0, 3.8, 1.25);
+            fallMesh.rotation.x = -0.18;
+            group.add(fallMesh);
+
+            // Buih & Embun Percikan di dasar air terjun
+            const foamCount = 45;
+            const foamGeo = new THREE.BufferGeometry();
+            const foamPos = new Float32Array(foamCount * 3);
+            for (let i = 0; i < foamCount; i++) {
+                foamPos[i * 3] = (Math.random() - 0.5) * 3.2;
+                foamPos[i * 3 + 1] = 0.2 + Math.random() * 1.4;
+                foamPos[i * 3 + 2] = 1.6 + Math.random() * 1.8;
+            }
+            foamGeo.setAttribute('position', new THREE.BufferAttribute(foamPos, 3));
+            const foamMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.42, transparent: true, opacity: 0.85 });
+            const foamPoints = new THREE.Points(foamGeo, foamMat);
+            group.add(foamPoints);
+
+            if (!isGhost) {
+                waterFeatures.push({ type: 'waterfall', x, z: z + 2.4, radius: 4.3, mesh: basin, waterMat: basinMat });
+                waterfalls.push({ mesh: fallMesh, foam: foamPoints, phase: Math.random() * 10 });
+            }
+            return group;
+        }
+
+        function createWoodenBridge() {
+            const group = new THREE.Group();
+            const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82 });
+            const railMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+
+            const planks = 14;
+            for (let i = 0; i < planks; i++) {
+                const t = (i / (planks - 1)) - 0.5;
+                const z = t * 7.5;
+                const y = 0.55 + Math.cos(t * Math.PI) * 0.65;
+                const plank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.45), woodMat);
+                plank.position.set(0, y, z);
+                plank.castShadow = true;
+                plank.receiveShadow = true;
+                group.add(plank);
+            }
+
+            // Tiang & Pegangan Jembatan
+            [-1.1, 1.1].forEach(sideX => {
+                [-3.4, 0, 3.4].forEach(postZ => {
+                    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.5, 6), railMat);
+                    post.position.set(sideX, 1.1, postZ);
+                    post.castShadow = true;
+                    group.add(post);
+                });
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 7.4), railMat);
+                rail.position.set(sideX, 1.75, 0);
+                group.add(rail);
+            });
+            return group;
+        }
+
+        // =========================================================================
+        // 4. GENERATOR SATWA & AI PERGERAKAN PROSEDURAL
+        // =========================================================================
+
+        function spawnBird(type, x, z, isGhost = false) {
+            const group = new THREE.Group();
+            let bodyColor = 0xef4444, wingColor = 0x2563eb, scale = 1.0, isGroundWader = false;
+
+            if (type === 'macaw') {
+                bodyColor = Math.random() > 0.45 ? 0xdc2626 : 0x0284c7;
+                wingColor = bodyColor === 0xdc2626 ? 0xfacc15 : 0xf97316;
+                scale = 0.95;
+            } else if (type === 'hornbill') {
+                bodyColor = 0x1e293b;
+                wingColor = 0xf8fafc;
+                scale = 1.25;
+            } else if (type === 'flamingo') {
+                bodyColor = 0xf472b6;
+                wingColor = 0xfb7185;
+                scale = 1.1;
+                isGroundWader = true;
+            } else if (type === 'peacock') {
+                bodyColor = 0x1d4ed8;
+                wingColor = 0x10b981;
+                scale = 1.15;
+                isGroundWader = true;
+            }
+
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.55 });
+            const wingMat = new THREE.MeshStandardMaterial({ color: wingColor, roughness: 0.5, side: THREE.DoubleSide });
+
+            // Tubuh Burung
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), bodyMat);
+            body.scale.set(0.85, 0.9, 1.65);
+            body.castShadow = true;
+            group.add(body);
+
+            // Kepala & Paruh
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), bodyMat);
+            head.position.set(0, isGroundWader ? 0.65 : 0.18, 0.55);
+            group.add(head);
+
+            if (isGroundWader) {
+                // Leher jenjang untuk Flamingo / Merak
+                const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 0.65, 6), bodyMat);
+                neck.position.set(0, 0.35, 0.45);
+                neck.rotation.x = 0.25;
+                group.add(neck);
+
+                // Kaki jenjang
+                const legMat = new THREE.MeshStandardMaterial({ color: 0xfda4af });
+                [-0.12, 0.12].forEach(lx => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.75, 5), legMat);
+                    leg.position.set(lx, -0.45, 0);
+                    group.add(leg);
+                });
+            }
+
+            // Paruh (Khusus Rangkong punya tanduk/casque besar)
+            const beakMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+            const beak = new THREE.Mesh(new THREE.ConeGeometry(type === 'hornbill' ? 0.16 : 0.09, type === 'hornbill' ? 0.65 : 0.35, 6), beakMat);
+            beak.rotation.x = Math.PI / 2;
+            beak.position.set(0, isGroundWader ? 0.63 : 0.16, 0.85);
+            group.add(beak);
+
+            // Sayap Kiri & Kanan (Pivot di pangkal tubuh agar kepakan realistis)
+            const leftWing = new THREE.Group();
+            const lwMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.48), wingMat);
+            lwMesh.position.x = -0.58;
+            lwMesh.castShadow = true;
+            leftWing.add(lwMesh);
+            group.add(leftWing);
+
+            const rightWing = new THREE.Group();
+            const rwMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.48), wingMat);
+            rwMesh.position.x = 0.58;
+            rwMesh.castShadow = true;
+            rightWing.add(rwMesh);
+            group.add(rightWing);
+
+            // Ekor (Merak punya ekor kipas megah bermata bulu)
+            const tail = new THREE.Group();
+            if (type === 'peacock') {
+                const fanGeo = new THREE.CircleGeometry(1.15, 14, 0, Math.PI);
+                const fanMat = new THREE.MeshStandardMaterial({ color: 0x059669, emissive: 0x047857, emissiveIntensity: 0.25, side: THREE.DoubleSide });
+                const fan = new THREE.Mesh(fanGeo, fanMat);
+                fan.position.set(0, 0.35, -0.55);
+                fan.rotation.x = -0.35;
+                tail.add(fan);
+            } else {
+                const tailMesh = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.2, 5), wingMat);
+                tailMesh.rotation.x = -Math.PI / 2;
+                tailMesh.position.z = -0.95;
+                tail.add(tailMesh);
+            }
+            group.add(tail);
+
+            group.scale.setScalar(scale);
+
+            if (isGhost) {
+                group.position.set(x, isGroundWader ? 0.85 : 6, z);
+                return group;
+            }
+
+            if (isGroundWader) {
+                group.position.set(x, 0.82, z);
+                scene.add(group);
+                animals.push({
+                    type,
+                    mesh: group,
+                    legs: [],
+                    head,
+                    pos: new THREE.Vector3(x, 0.82, z),
+                    targetPos: new THREE.Vector3(x + (Math.random() - 0.5) * 10, 0.82, z + (Math.random() - 0.5) * 10),
+                    speed: 1.4 + Math.random() * 0.6,
+                    homeCenter: new THREE.Vector3(x, 0.82, z),
+                    homeRadius: 14,
+                    phase: Math.random() * Math.PI * 2,
+                    isBirdWader: true
+                });
+            } else {
+                const flightHeight = (type === 'macaw' ? 11 : 8.5) + Math.random() * 11;
+                const orbitRadius = 8 + Math.random() * 18;
+                const angle = Math.random() * Math.PI * 2;
+                group.position.set(x + Math.cos(angle) * orbitRadius, flightHeight, z + Math.sin(angle) * orbitRadius);
+                scene.add(group);
+
+                birds.push({
+                    type,
+                    mesh: group,
+                    leftWing,
+                    rightWing,
+                    center: new THREE.Vector3(x, flightHeight, z),
+                    radius: orbitRadius,
+                    speed: (0.45 + Math.random() * 0.35) * (Math.random() > 0.5 ? 1 : -1),
+                    angle,
+                    baseHeight: flightHeight,
+                    wingPhase: Math.random() * Math.PI * 2
+                });
+            }
+
+            updateStats();
+            return group;
+        }
+
+        function spawnAnimal(type, x, z, rotY = 0, isGhost = false) {
+            const group = new THREE.Group();
+
+            if (type === 'extra_koi') {
+                const koiColors = [0xf97316, 0xef4444, 0xf8fafc, 0xfacc15];
+                const kMat = new THREE.MeshStandardMaterial({ color: koiColors[Math.floor(Math.random() * koiColors.length)], roughness: 0.3 });
+                const body = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.65, 7), kMat);
+                body.rotation.x = Math.PI / 2;
+                group.add(body);
+
+                const tail = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.25, 4), kMat);
+                tail.rotation.x = -Math.PI / 2;
+                tail.position.z = -0.38;
+                group.add(tail);
+
+                if (isGhost) return group;
+
+                // Cari kolam terdekat jika ada
+                let pondCenter = new THREE.Vector3(x, 0.16, z);
+                let pondRad = 3.8;
+                if (waterFeatures.length > 0) {
+                    let nearest = waterFeatures[0];
+                    let bestDist = Infinity;
+                    waterFeatures.forEach(wf => {
+                        const d = Math.hypot(wf.x - x, wf.z - z);
+                        if (d < bestDist) { bestDist = d; nearest = wf; }
+                    });
+                    pondCenter.set(nearest.x, 0.16, nearest.z);
+                    pondRad = nearest.radius * 0.72;
+                }
+
+                group.position.copy(pondCenter);
+                scene.add(group);
+                animals.push({
+                    type: 'koi',
+                    mesh: group,
+                    legs: [tail],
+                    pos: pondCenter.clone(),
+                    targetPos: pondCenter.clone().add(new THREE.Vector3((Math.random() - 0.5) * pondRad, 0, (Math.random() - 0.5) * pondRad)),
+                    speed: 1.6 + Math.random() * 0.8,
+                    homeCenter: pondCenter,
+                    homeRadius: pondRad,
+                    phase: Math.random() * 6
+                });
+                updateStats();
+                return group;
+            }
+
+            if (type === 'spotted_deer') {
+                const furMat = new THREE.MeshStandardMaterial({ color: 0xc27838, roughness: 0.8 });
+                const spotMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.7 });
+                const antlerMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.6 });
+
+                const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.68, 1.45), furMat);
+                torso.position.y = 1.05;
+                torso.castShadow = true;
+                group.add(torso);
+
+                // Tutul putih khas rusa
+                for (let s = 0; s < 6; s++) {
+                    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), spotMat);
+                    spot.position.set(s % 2 === 0 ? 0.33 : -0.33, 1.15, -0.35 + s * 0.13);
+                    group.add(spot);
+                }
+
+                const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.75, 7), furMat);
+                neck.position.set(0, 1.55, 0.62);
+                neck.rotation.x = 0.28;
+                group.add(neck);
+
+                const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.52), furMat);
+                head.position.set(0, 1.9, 0.82);
+                group.add(head);
+
+                // Tanduk Rusa
+                [-0.1, 0.1].forEach(ax => {
+                    const antler = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.04, 0.45, 5), antlerMat);
+                    antler.position.set(ax, 2.2, 0.72);
+                    antler.rotation.z = ax * 1.5;
+                    group.add(antler);
+                });
+
+                const legs = [];
+                [[-0.22, 0.48], [0.22, 0.48], [-0.22, -0.48], [0.22, -0.48]].forEach(([lx, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.85, 6), furMat);
+                    leg.position.set(lx, 0.42, lz);
+                    leg.castShadow = true;
+                    group.add(leg);
+                    legs.push(leg);
+                });
+
+                if (isGhost) return group;
+                group.position.set(x, 0, z);
+                scene.add(group);
+                animals.push({
+                    type: 'spotted_deer',
+                    mesh: group,
+                    legs,
+                    head,
+                    pos: new THREE.Vector3(x, 0, z),
+                    targetPos: new THREE.Vector3(x + 8, 0, z + 6),
+                    speed: 2.1 + Math.random() * 0.7,
+                    homeCenter: new THREE.Vector3(x, 0, z),
+                    homeRadius: 22,
+                    phase: Math.random() * 6
+                });
+            } else if (type === 'giant_tortoise') {
+                const shellMat = new THREE.MeshStandardMaterial({ color: 0x365314, roughness: 0.75 });
+                const skinMat = new THREE.MeshStandardMaterial({ color: 0x71717a, roughness: 0.85 });
+
+                const shell = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), shellMat);
+                shell.scale.set(0.95, 0.85, 1.25);
+                shell.position.y = 0.25;
+                shell.castShadow = true;
+                group.add(shell);
+
+                const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), skinMat);
+                head.position.set(0, 0.34, 0.88);
+                group.add(head);
+
+                const legs = [];
+                [[-0.42, 0.45], [0.42, 0.45], [-0.42, -0.45], [0.42, -0.45]].forEach(([lx, lz]) => {
+                    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.32, 6), skinMat);
+                    leg.position.set(lx, 0.16, lz);
+                    group.add(leg);
+                    legs.push(leg);
+                });
+
+                if (isGhost) return group;
+                group.position.set(x, 0, z);
+                scene.add(group);
+                animals.push({
+                    type: 'giant_tortoise',
+                    mesh: group,
+                    legs,
+                    head,
+                    pos: new THREE.Vector3(x, 0, z),
+                    targetPos: new THREE.Vector3(x + 4, 0, z + 4),
+                    speed: 0.55 + Math.random() * 0.2,
+                    homeCenter: new THREE.Vector3(x, 0, z),
+                    homeRadius: 12,
+                    phase: Math.random() * 6
+                });
+            }
+
+            updateStats();
+            return group;
+        }
+
+        // =========================================================================
+        // 5. SISTEM KONSTRUKSI, GHOST CURSOR & PRESET DUNIA
+        // =========================================================================
+
+        function placeEntity(type, x, z, rotY = 0, silent = false) {
+            const y = getTerrainHeight(x, z);
+
+            // Kuas Hutan Otomatis (Menumbuhkan 12 flora bervariasi sekaligus)
+            if (type === 'forest_brush') {
+                const subTypes = ['rainforest_tree', 'palm_fern', 'bamboo_flower'];
+                for (let i = 0; i < 12; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 1.5 + Math.random() * 11;
+                    const fx = x + Math.cos(angle) * dist;
+                    const fz = z + Math.sin(angle) * dist;
+                    const pick = subTypes[Math.floor(Math.random() * subTypes.length)];
+                    placeEntity(pick, fx, fz, Math.random() * Math.PI * 2, true);
+                }
+                if (!silent) showToast('🌲 Hutan tropis rimbun berhasil ditumbuhkan!');
+                return;
+            }
+
+            // Burung & Satwa memiliki AI mandiri
+            if (['macaw', 'hornbill', 'flamingo', 'peacock'].includes(type)) {
+                spawnBird(type, x, z, false);
+                if (!silent) showToast('🦜 Burung eksotis dilepaskan ke dalam Aviary!');
+                return;
+            }
+            if (['spotted_deer', 'giant_tortoise', 'extra_koi'].includes(type)) {
+                spawnAnimal(type, x, z, rotY, false);
+                if (!silent) showToast('🦌 Satwa baru ditambahkan ke ekosistem!');
+                return;
+            }
+
+            // Objek Statis / Lanskap
+            let mesh = null;
+            if (type === 'rainforest_tree') mesh = createRainforestTree();
+            else if (type === 'palm_fern') mesh = createPalmAndFern();
+            else if (type === 'bamboo_flower') mesh = createBambooAndFlowers();
+            else if (type === 'koi_pond') mesh = createKoiPond(x, z, false);
+            else if (type === 'waterfall_cliff') mesh = createWaterfallCliff(x, z, rotY, false);
+            else if (type === 'wooden_bridge') mesh = createWoodenBridge();
+
+            if (!mesh) return;
+            mesh.position.set(x, y, z);
+            mesh.rotation.y = rotY;
+            scene.add(mesh);
+
+            placedObjects.push({
+                id: Date.now() + Math.random(),
+                type,
+                x, y, z,
+                rotY,
+                mesh
+            });
+
+            updateStats();
+        }
+
+        function updateGhostPreview() {
+            if (ghostGroup) {
+                scene.remove(ghostGroup);
+                ghostGroup = null;
+            }
+            if (cameraMode === 'walk' || currentTool === 'demolish') return;
+
+            ghostGroup = new THREE.Group();
+            let previewObj = null;
+
+            if (currentTool === 'forest_brush') {
+                const ring = new THREE.Mesh(
+                    new THREE.RingGeometry(11.2, 11.8, 36),
+                    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+                );
+                ring.rotation.x = -Math.PI / 2;
+                ring.position.y = 0.25;
+                previewObj = ring;
+            } else if (currentTool === 'rainforest_tree') previewObj = createRainforestTree(0.5);
+            else if (currentTool === 'palm_fern') previewObj = createPalmAndFern();
+            else if (currentTool === 'bamboo_flower') previewObj = createBambooAndFlowers();
+            else if (currentTool === 'koi_pond') previewObj = createKoiPond(0, 0, true);
+            else if (currentTool === 'waterfall_cliff') previewObj = createWaterfallCliff(0, 0, 0, true);
+            else if (currentTool === 'wooden_bridge') previewObj = createWoodenBridge();
+            else if (['macaw', 'hornbill', 'flamingo', 'peacock'].includes(currentTool)) previewObj = spawnBird(currentTool, 0, 0, true);
+            else if (['spotted_deer', 'giant_tortoise', 'extra_koi'].includes(currentTool)) previewObj = spawnAnimal(currentTool, 0, 0, 0, true);
+
+            if (previewObj) {
+                previewObj.traverse(child => {
+                    if (child.isMesh && child.material) {
+                        child.material = child.material.clone();
+                        child.material.transparent = true;
+                        child.material.opacity = 0.55;
+                        child.castShadow = false;
+                    }
+                });
+                ghostGroup.add(previewObj);
+                ghostGroup.rotation.y = ghostRotation;
+                scene.add(ghostGroup);
+            }
+        }
+
+        function demolishAtPoint(point) {
+            let removed = false;
+            // Hapus objek terdekat dalam radius 5.5m
+            for (let i = placedObjects.length - 1; i >= 0; i--) {
+                const obj = placedObjects[i];
+                if (Math.hypot(obj.x - point.x, obj.z - point.z) < 5.5) {
+                    scene.remove(obj.mesh);
+                    placedObjects.splice(i, 1);
+                    removed = true;
+                    break;
+                }
+            }
+            if (!removed) {
+                for (let i = animals.length - 1; i >= 0; i--) {
+                    const a = animals[i];
+                    if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 4.5) {
+                        scene.remove(a.mesh);
+                        animals.splice(i, 1);
+                        removed = true;
+                        break;
+                    }
+                }
+            }
+            if (removed) {
+                updateStats();
+                showToast('🗑️ Objek dihapus dari ekosistem');
+            }
+        }
+
+        function clearWorld(notify = false) {
+            placedObjects.forEach(o => scene.remove(o.mesh));
+            placedObjects.length = 0;
+            waterFeatures.length = 0;
+            waterfalls.length = 0;
+
+            birds.forEach(b => scene.remove(b.mesh));
+            birds.length = 0;
+
+            animals.forEach(a => scene.remove(a.mesh));
+            animals.length = 0;
+
+            updateStats();
+            if (notify) showToast('🧹 Lahan Aviary dikosongkan');
+        }
+
+        // Preset "Aviary Hutan Hujan Megah"
+        function loadGrandPreset() {
+            clearWorld(false);
+
+            // 1. Air Terjun & Kolam Koi Utama
+            placeEntity('waterfall_cliff', 0, -28, 0, true);
+            placeEntity('koi_pond', -12, -12, 0, true);
+            placeEntity('koi_pond', 14, 10, 0, true);
+            placeEntity('wooden_bridge', -12, -12, 0.4, true);
+            placeEntity('wooden_bridge', 14, 10, -0.5, true);
+
+            // 2. Hutan Hujan Tropis & Palem di sekeliling kubah
+            const treeCoords = [
+                [-26, -24], [26, -24], [-34, 4], [34, -4], [-25, 28], [26, 26],
+                [-16, -34], [18, -32], [-38, -14], [38, 16], [-8, 34], [10, -18]
+            ];
+            treeCoords.forEach(([tx, tz]) => placeEntity('rainforest_tree', tx, tz, Math.random() * 6, true));
+
+            const palmCoords = [
+                [-19, -6], [-6, -18], [8, -16], [21, 3], [7, 18], [-18, 16], [24, -12], [-28, 12]
+            ];
+            palmCoords.forEach(([px, pz]) => placeEntity('palm_fern', px, pz, Math.random() * 6, true));
+
+            const bambooCoords = [
+                [-8, -26], [9, -26], [-19, -15], [20, 16], [-6, 14], [16, -4], [-24, -2]
+            ];
+            bambooCoords.forEach(([bx, bz]) => placeEntity('bamboo_flower', bx, bz, Math.random() * 6, true));
+
+            // 3. Beragam Jenis Burung Eksotis
+            for (let i = 0; i < 6; i++) placeEntity('macaw', (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 18, 0, true);
+            for (let i = 0; i < 4; i++) placeEntity('hornbill', (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 24, 0, true);
+            placeEntity('flamingo', -16, -8, 0, true);
+            placeEntity('flamingo', -8, -16, 0, true);
+            placeEntity('flamingo', 10, 14, 0, true);
+            placeEntity('peacock', 4, 4, 0, true);
+            placeEntity('peacock', -5, 18, 0, true);
+
+            // 4. Satwa Darat
+            placeEntity('spotted_deer', -22, 6, 0, true);
+            placeEntity('spotted_deer', 22, -16, 0, true);
+            placeEntity('spotted_deer', 14, 24, 0, true);
+            placeEntity('giant_tortoise', -4, 8, 0, true);
+            placeEntity('giant_tortoise', 8, -4, 0, true);
+
+            updateStats();
+            showToast('✨ Preset "Aviary Hutan Hujan Megah" dimuat!');
+        }
+
+        // =========================================================================
+        // 6. SIKLUS WAKTU & ATMOSFER REAL-TIME
+        // =========================================================================
+        function setTimeOfDay(mode) {
+            currentTimeMode = mode;
+            if (mode === 'day') {
+                scene.background.setHex(0x88c9e8);
+                scene.fog.color.setHex(0x88c9e8);
+                sunLight.color.setHex(0xfffbeb);
+                sunLight.intensity = 1.55;
+                sunLight.position.set(65, 95, 45);
+                hemiLight.color.setHex(0xdbeafe);
+                hemiLight.groundColor.setHex(0x3f6212);
+                hemiLight.intensity = 0.75;
+                moonLight.intensity = 0.0;
+                atmosphereParticles.material.color.setHex(0xfef08a);
+                atmosphereParticles.material.size = 0.3;
+                showToast('☀️ Waktu: Pagi Cerah');
+            } else if (mode === 'sunset') {
+                scene.background.setHex(0xfb7185);
+                scene.fog.color.setHex(0xf43f5e);
+                sunLight.color.setHex(0xfdba74);
+                sunLight.intensity = 1.45;
+                sunLight.position.set(-85, 28, 40);
+                hemiLight.color.setHex(0xfed7aa);
+                hemiLight.groundColor.setHex(0x4c1d95);
+                hemiLight.intensity = 0.65;
+                moonLight.intensity = 0.15;
+                atmosphereParticles.material.color.setHex(0xfde047);
+                atmosphereParticles.material.size = 0.38;
+                showToast('🌅 Waktu: Senja Emas Tropis');
+            } else if (mode === 'night') {
+                scene.background.setHex(0x090d16);
+                scene.fog.color.setHex(0x090d16);
+                sunLight.intensity = 0.08;
+                hemiLight.color.setHex(0x1e3a8a);
+                hemiLight.groundColor.setHex(0x0f172a);
+                hemiLight.intensity = 0.45;
+                moonLight.intensity = 0.95;
+                atmosphereParticles.material.color.setHex(0xa3e635); // Kunang-kunang menyala
+                atmosphereParticles.material.size = 0.55;
+                showToast('🌕 Waktu: Malam Bulan Purnama & Kunang-Kunang');
+            }
+        }
+
+        // =========================================================================
+        // 7. ANIMASI LOOP 60 FPS (BURUNG, SATWA, AIR TERJUN & WALK MODE)
+        // =========================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Update Kamera (Builder Orbit vs First-Person Explorer)
+            if (cameraMode === 'builder') {
+                controls.update();
+            } else {
+                updateWalkCamera(dt);
+            }
+
+            // 2. Animasi Terbang Kawanan Burung di Kubah
+            for (let i = 0; i < birds.length; i++) {
+                const b = birds[i];
+                b.angle += b.speed * dt;
+                b.wingPhase += dt * (b.type === 'macaw' ? 12 : 9);
+
+                const nx = b.center.x + Math.cos(b.angle) * b.radius;
+                const nz = b.center.z + Math.sin(b.angle) * b.radius;
+                const ny = b.baseHeight + Math.sin(elapsed * 1.5 + i) * 1.2;
+
+                // Arah hadap mengikuti vektor kecepatan tangensial
+                const nextAngle = b.angle + (b.speed > 0 ? 0.05 : -0.05);
+                const tx = b.center.x + Math.cos(nextAngle) * b.radius;
+                const tz = b.center.z + Math.sin(nextAngle) * b.radius;
+
+                b.mesh.position.set(nx, ny, nz);
+                b.mesh.lookAt(tx, ny, tz);
+
+                // Kepakan sayap halus
+                const flap = Math.sin(b.wingPhase) * 0.62;
+                b.leftWing.rotation.z = flap;
+                b.rightWing.rotation.z = -flap;
+            }
+
+            // 3. Animasi Satwa Darat, Burung Air & Ikan Koi
+            for (let i = 0; i < animals.length; i++) {
+                const a = animals[i];
+                a.phase += dt * a.speed * 4;
+
+                const toTarget = new THREE.Vector3().subVectors(a.targetPos, a.pos);
+                toTarget.y = 0;
+                const dist = toTarget.length();
+
+                if (dist < 0.6) {
+                    const randA = Math.random() * Math.PI * 2;
+                    const randR = Math.random() * a.homeRadius;
+                    a.targetPos.set(
+                        a.homeCenter.x + Math.cos(randA) * randR,
+                        a.pos.y,
+                        a.homeCenter.z + Math.sin(randA) * randR
+                    );
+                } else {
+                    toTarget.normalize();
+                    a.pos.addScaledVector(toTarget, a.speed * dt);
+                    const groundY = a.type === 'koi' ? 0.16 : (a.isBirdWader ? 0.82 : getTerrainHeight(a.pos.x, a.pos.z));
+                    a.pos.y = groundY;
+                    a.mesh.position.copy(a.pos);
+
+                    const lookTarget = a.pos.clone().add(toTarget);
+                    a.mesh.lookAt(lookTarget);
+                }
+
+                // Animasi kaki berjalan atau ekor ikan berenang
+                if (a.type === 'koi' && a.legs[0]) {
+                    a.legs[0].rotation.y = Math.sin(a.phase * 2.5) * 0.45;
+                } else if (a.legs.length === 4) {
+                    a.legs[0].rotation.x = Math.sin(a.phase) * 0.35;
+                    a.legs[1].rotation.x = -Math.sin(a.phase) * 0.35;
+                    a.legs[2].rotation.x = -Math.sin(a.phase) * 0.35;
+                    a.legs[3].rotation.x = Math.sin(a.phase) * 0.35;
+                }
+            }
+
+            // 4. Animasi Air Terjun & Riak Kolam
+            for (let i = 0; i < waterfalls.length; i++) {
+                const wf = waterfalls[i];
+                wf.phase += dt * 4;
+                wf.mesh.material.emissiveIntensity = 0.2 + Math.sin(wf.phase) * 0.12;
+
+                const posAttr = wf.foam.geometry.attributes.position;
+                for (let p = 0; p < posAttr.count; p++) {
+                    let py = posAttr.getY(p) + dt * 1.4;
+                    if (py > 1.7) py = 0.2;
+                    posAttr.setY(p, py);
+                }
+                posAttr.needsUpdate = true;
+            }
+
+            for (let i = 0; i < waterFeatures.length; i++) {
+                const wf = waterFeatures[i];
+                wf.waterMat.roughness = 0.1 + Math.sin(elapsed * 2 + i) * 0.04;
+            }
+
+            // 5. Partikel Atmosfer Melayang
+            if (atmosphereParticles) {
+                atmosphereParticles.rotation.y = elapsed * 0.03;
+                atmosphereParticles.position.y = Math.sin(elapsed * 0.8) * 0.6;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // =========================================================================
+        // 8. KONTROL INTERAKSI, KAMERA WALK MODE & SAVE/LOAD JSON
+        // =========================================================================
+        function toggleCameraMode() {
+            cameraMode = cameraMode === 'builder' ? 'walk' : 'builder';
+            const btnLabel = document.getElementById('cam-mode-label');
+            const btnIcon = document.getElementById('cam-mode-icon');
+            const walkBanner = document.getElementById('walk-banner');
+            const dock = document.getElementById('builder-dock');
+            const crosshair = document.getElementById('crosshair');
+
+            if (cameraMode === 'walk') {
+                controls.enabled = false;
+                if (ghostGroup) ghostGroup.visible = false;
+                camera.position.set(0, 2.3, 34);
+                walkYaw = 0;
+                walkPitch = 0;
+                btnLabel.textContent = 'Explorer Mode';
+                btnIcon.textContent = '🚶';
+                walkBanner.classList.remove('hidden');
+                walkBanner.classList.add('flex');
+                dock.classList.add('hidden');
+                crosshair.style.display = 'block';
+                showToast('🚶 Berjalanlah di dalam Aviary dengan WASD / Panah!');
+            } else {
+                controls.enabled = true;
+                if (ghostGroup) ghostGroup.visible = true;
+                camera.position.set(0, 44, 86);
+                controls.target.set(0, 4, 0);
+                btnLabel.textContent = 'Mode Builder';
+                btnIcon.textContent = '🎥';
+                walkBanner.classList.add('hidden');
+                walkBanner.classList.remove('flex');
+                dock.classList.remove('hidden');
+                crosshair.style.display = 'none';
+            }
+        }
+
+        function updateWalkCamera(dt) {
+            const speed = 16 * dt;
+            const forward = new THREE.Vector3(-Math.sin(walkYaw), 0, -Math.cos(walkYaw));
+            const right = new THREE.Vector3(Math.cos(walkYaw), 0, -Math.sin(walkYaw));
+
+            if (moveKeys.w || moveKeys.ArrowUp) camera.position.addScaledVector(forward, speed);
+            if (moveKeys.s || moveKeys.ArrowDown) camera.position.addScaledVector(forward, -speed);
+            if (moveKeys.a || moveKeys.ArrowLeft) camera.position.addScaledVector(right, -speed);
+            if (moveKeys.d || moveKeys.ArrowRight) camera.position.addScaledVector(right, speed);
+
+            // Jaga ketinggian mata pengunjung 2.2m di atas kontur tanah
+            const groundY = getTerrainHeight(camera.position.x, camera.position.z);
+            camera.position.y = groundY + 2.25;
+
+            const euler = new THREE.Euler(walkPitch, walkYaw, 0, 'YXZ');
+            camera.quaternion.setFromEuler(euler);
+        }
+
+        function setupEventListeners() {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key in moveKeys) moveKeys[e.key] = true;
+                if (e.key.toLowerCase() === 'r' && cameraMode === 'builder') rotateGhost();
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.key in moveKeys) moveKeys[e.key] = false;
+            });
+
+            const dom = renderer.domElement;
+            let downPos = { x: 0, y: 0 };
+
+            dom.addEventListener('pointerdown', (e) => {
+                downPos = { x: e.clientX, y: e.clientY };
+                if (cameraMode === 'walk') {
+                    isDraggingLook = true;
+                    prevMouseX = e.clientX;
+                    prevMouseY = e.clientY;
+                }
+            });
+
+            dom.addEventListener('pointermove', (e) => {
+                if (cameraMode === 'walk') {
+                    if (isDraggingLook) {
+                        const dx = e.clientX - prevMouseX;
+                        const dy = e.clientY - prevMouseY;
+                        walkYaw -= dx * 0.004;
+                        walkPitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, walkPitch - dy * 0.004));
+                        prevMouseX = e.clientX;
+                        prevMouseY = e.clientY;
+                    }
+                    return;
+                }
+
+                // Update posisi Ghost Cursor di atas permukaan tanah 3D
+                pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointer, camera);
+
+                const hits = raycaster.intersectObject(terrainMesh);
+                if (hits.length > 0 && ghostGroup) {
+                    const pt = hits[0].point;
+                    ghostGroup.position.set(pt.x, pt.y, pt.z);
+                }
+            });
+
+            dom.addEventListener('pointerup', (e) => {
+                isDraggingLook = false;
+                if (cameraMode !== 'builder') return;
+
+                // Pastikan ini klik (bukan drag kamera OrbitControls)
+                const moveDist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+                if (moveDist > 6) return;
+
+                pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointer, camera);
+
+                const hits = raycaster.intersectObject(terrainMesh);
+                if (hits.length > 0) {
+                    const pt = hits[0].point;
+                    if (currentTool === 'demolish') {
+                        demolishAtPoint(pt);
+                    } else {
+                        placeEntity(currentTool, pt.x, pt.z, ghostRotation, false);
+                    }
+                }
+            });
+        }
+
+        // =========================================================================
+        // 9. UI LOGIC, STATISTIK BIODIVERSITAS & EXPORT/IMPORT JSON
+        // =========================================================================
+        function selectCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-tab').forEach(btn => {
+                btn.className = 'cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold text-slate-300 hover:text-white transition';
+            });
+            const activeTab = document.getElementById('tab-' + cat);
+            if (activeTab) {
+                activeTab.className = 'cat-tab px-3.5 py-1.5 rounded-full text-xs font-semibold bg-emerald-500 text-slate-950 transition';
+            }
+
+            const container = document.getElementById('tool-items');
+            container.innerHTML = '';
+
+            const items = CATALOG[cat];
+            items.forEach((item, idx) => {
+                const btn = document.createElement('button');
+                btn.id = 'tool-' + item.id;
+                btn.className = 'tool-btn px-3 py-2 rounded-2xl bg-white/5 border border-white/10 flex items-center gap-2.5 text-left shrink-0';
+                btn.innerHTML = `
+                    <span class="text-xl">${item.icon}</span>
+                    <div>
+                        <div class="text-xs font-bold text-white leading-tight">${item.name}</div>
+                        <div class="text-[10px] text-slate-400 leading-tight">${item.desc || 'Atur lingkungan'}</div>
+                    </div>
+                `;
+                btn.onclick = () => {
+                    if (item.action) {
+                        item.action();
+                    } else {
+                        selectTool(item.id);
+                    }
+                };
+                container.appendChild(btn);
+
+                if (idx === 0 && !item.action) {
+                    selectTool(item.id);
+                }
+            });
+        }
+
+        function selectTool(toolId) {
+            currentTool = toolId;
+            document.querySelectorAll('.tool-btn').forEach(b => {
+                b.classList.remove('active', 'active-danger');
+            });
+
+            const btn = document.getElementById('tool-' + toolId);
+            if (btn) {
+                btn.classList.add(toolId === 'demolish' ? 'active-danger' : 'active');
+            }
+            updateGhostPreview();
+        }
+
+        function rotateGhost() {
+            ghostRotation += Math.PI / 4;
+            if (ghostGroup) ghostGroup.rotation.y = ghostRotation;
+        }
+
+        function updateStats() {
+            const floraCount = placedObjects.filter(o => ['rainforest_tree', 'palm_fern', 'bamboo_flower'].includes(o.type)).length;
+            const waterCount = waterFeatures.length;
+            const waderCount = animals.filter(a => a.isBirdWader).length;
+            const totalBirds = birds.length + waderCount;
+            const totalAnimals = animals.length - waderCount;
+
+            // Hitung Skor Keanekaragaman Hayati (Biodiversity Index 0-100%)
+            const uniqueSpecies = new Set([
+                ...placedObjects.map(o => o.type),
+                ...birds.map(b => b.type),
+                ...animals.map(a => a.type)
+            ]).size;
+
+            const rawScore = Math.min(100, Math.round(
+                uniqueSpecies * 7 +
+                Math.min(floraCount, 30) * 0.8 +
+                Math.min(waterCount, 5) * 4 +
+                Math.min(totalBirds + totalAnimals, 25) * 0.9
+            ));
+
+            document.getElementById('stat-flora').textContent = floraCount;
+            document.getElementById('stat-water').textContent = waterCount;
+            document.getElementById('stat-birds').textContent = totalBirds;
+            document.getElementById('stat-animals').textContent = totalAnimals;
+            document.getElementById('stat-bio').textContent = rawScore + '%';
+
+            let rank = 'Perintis';
+            if (rawScore >= 85) rank = 'Surga Tropis';
+            else if (rawScore >= 60) rank = 'Ekosistem Harmonis';
+            else if (rawScore >= 30) rank = 'Taman Berkembang';
+            document.getElementById('stat-rank').textContent = rank;
+        }
+
+        function exportSaveJSON() {
+            const saveData = {
+                version: '1.0',
+                game: 'Aviary Architect 3D',
+                timeMode: currentTimeMode,
+                domeRadius,
+                objects: placedObjects.map(o => ({ type: o.type, x: o.x, z: o.z, rotY: o.rotY })),
+                birds: birds.map(b => ({ type: b.type, x: b.center.x, z: b.center.z })),
+                animals: animals.map(a => ({
+                    type: a.type === 'koi' ? 'extra_koi' : a.type,
+                    x: a.homeCenter.x,
+                    z: a.homeCenter.z
+                }))
+            };
+
+            const blob = new Blob([JSON.stringify(saveData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `aviary-world-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('💾 File dunia Aviary (.json) berhasil diunduh!');
+        }
+
+        function importSaveJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    clearWorld(false);
+                    if (data.domeRadius) {
+                        domeRadius = data.domeRadius;
+                        buildAviaryDome(domeRadius);
+                    }
+                    if (data.timeMode) setTimeOfDay(data.timeMode);
+                    (data.objects || []).forEach(o => placeEntity(o.type, o.x, o.z, o.rotY || 0, true));
+                    (data.birds || []).forEach(b => placeEntity(b.type, b.x, b.z, 0, true));
+                    (data.animals || []).forEach(a => placeEntity(a.type, a.x, a.z, 0, true));
+                    updateStats();
+                    showToast('📂 Dunia Aviary berhasil dimuat dari JSON!');
+                } catch (err) {
+                    showToast('⚠️ Format file JSON tidak valid.');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        let toastTimeout;
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        function toggleModal(id, show) {
+            const el = document.getElementById(id);
+            if (show) {
+                el.classList.remove('hidden');
+                el.classList.add('flex');
+            } else {
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            }
+        }
+
+        // Mulai Simulasi setelah halaman selesai dimuat
+        window.onload = init;
+    </script>
+</body>
+</html>

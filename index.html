@@ -277,10 +277,10 @@
 
         // Koleksi Entitas Dunia 3D
         const placedObjects = []; // { id, type, x, y, z, rotY, scale, mesh }
-        const waterFeatures = []; // { type, x, z, radius, mesh, waterMat, ripples }
-        const waterfalls = [];    // { mesh, foamParticles, scrollOffset }
+        const waterFeatures = []; // { id, type, x, z, radius, mesh, waterMat, ripples }
+        const waterfalls = [];    // { id, mesh, foamParticles, scrollOffset }
         const birds = [];         // { type, mesh, leftWing, rightWing, tail, center, radius, speed, angle, height, wingPhase, state }
-        const animals = [];       // { type, mesh, legs, head, pos, targetPos, speed, homeCenter, homeRadius, phase }
+        const animals = [];       // { type, mesh, legs, head, pos, targetPos, speed, homeCenter, homeRadius, phase, pondId }
 
         // Kontrol Walk Mode
         const moveKeys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false };
@@ -319,6 +319,28 @@
                 { id: 'reset_world', name: 'Kosongkan', icon: '🧹', action: () => clearWorld(true) }
             ]
         };
+
+        // Helper pembersihan memori GPU Three.js (dispose geometry, material & texture)
+        function disposeObject3D(obj) {
+            if (!obj) return;
+            obj.traverse(child => {
+                if (child.geometry) {
+                    child.geometry.dispose();
+                }
+                if (child.material) {
+                    const mats = Array.isArray(child.material) ? child.material : [child.material];
+                    mats.forEach(mat => {
+                        if (!mat) return;
+                        if (mat.map) mat.map.dispose();
+                        if (mat.lightMap) mat.lightMap.dispose();
+                        if (mat.bumpMap) mat.bumpMap.dispose();
+                        if (mat.normalMap) mat.normalMap.dispose();
+                        if (mat.roughnessMap) mat.roughnessMap.dispose();
+                        mat.dispose();
+                    });
+                }
+            });
+        }
 
         // =========================================================================
         // 2. INISIALISASI SCENE, PENCAHAYAAN PBR & MEDAN OPEN-WORLD
@@ -477,7 +499,10 @@
 
         // Kubah Rangka Lengkung Baja & Jaring Transparan Raksasa
         function buildAviaryDome(radius) {
-            if (domeGroup) scene.remove(domeGroup);
+            if (domeGroup) {
+                scene.remove(domeGroup);
+                disposeObject3D(domeGroup);
+            }
             domeGroup = new THREE.Group();
 
             // Fondasi cincin beton/baja melingkar
@@ -672,7 +697,7 @@
             return group;
         }
 
-        function createKoiPond(x, z, isGhost = false) {
+        function createKoiPond(x, z, isGhost = false, sourceId = null, spawnInitialKoi = true) {
             const group = new THREE.Group();
             const radius = 5.6;
 
@@ -731,16 +756,18 @@
             }
 
             if (!isGhost) {
-                waterFeatures.push({ type: 'pond', x, z, radius, mesh: waterMesh, waterMat });
+                waterFeatures.push({ id: sourceId, type: 'pond', x, z, radius, mesh: waterMesh, waterMat });
                 // Tambahkan 4 ikan koi berenang otomatis di dalam kolam baru
-                for (let k = 0; k < 4; k++) {
-                    spawnAnimal('extra_koi', x + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3, 0, true);
+                if (spawnInitialKoi) {
+                    for (let k = 0; k < 4; k++) {
+                        spawnAnimal('extra_koi', x + (Math.random() - 0.5) * 3, z + (Math.random() - 0.5) * 3, 0, true, sourceId);
+                    }
                 }
             }
             return group;
         }
 
-        function createWaterfallCliff(x, z, rotY = 0, isGhost = false) {
+        function createWaterfallCliff(x, z, rotY = 0, isGhost = false, sourceId = null) {
             const group = new THREE.Group();
             const rockMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.92 });
             const mossMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.85 });
@@ -809,8 +836,9 @@
             group.add(foamPoints);
 
             if (!isGhost) {
-                waterFeatures.push({ type: 'waterfall', x, z: z + 2.4, radius: 4.3, mesh: basin, waterMat: basinMat });
-                waterfalls.push({ mesh: fallMesh, foam: foamPoints, phase: Math.random() * 10 });
+                const offset = new THREE.Vector3(0, 0, 2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+                waterFeatures.push({ id: sourceId, type: 'waterfall', x: x + offset.x, z: z + offset.z, radius: 4.3, mesh: basin, waterMat: basinMat });
+                waterfalls.push({ id: sourceId, mesh: fallMesh, foam: foamPoints, phase: Math.random() * 10 });
             }
             return group;
         }
@@ -992,7 +1020,7 @@
             return group;
         }
 
-        function spawnAnimal(type, x, z, rotY = 0, isGhost = false) {
+        function spawnAnimal(type, x, z, rotY = 0, isGhost = false, pondId = null) {
             const group = new THREE.Group();
 
             if (type === 'extra_koi') {
@@ -1012,6 +1040,7 @@
                 // Cari kolam terdekat jika ada
                 let pondCenter = new THREE.Vector3(x, 0.16, z);
                 let pondRad = 3.8;
+                let assignedPondId = pondId;
                 if (waterFeatures.length > 0) {
                     let nearest = waterFeatures[0];
                     let bestDist = Infinity;
@@ -1021,6 +1050,7 @@
                     });
                     pondCenter.set(nearest.x, 0.16, nearest.z);
                     pondRad = nearest.radius * 0.72;
+                    if (!assignedPondId) assignedPondId = nearest.id;
                 }
 
                 group.position.copy(pondCenter);
@@ -1034,7 +1064,8 @@
                     speed: 1.6 + Math.random() * 0.8,
                     homeCenter: pondCenter,
                     homeRadius: pondRad,
-                    phase: Math.random() * 6
+                    phase: Math.random() * 6,
+                    pondId: assignedPondId
                 });
                 updateStats();
                 return group;
@@ -1145,7 +1176,7 @@
         // 5. SISTEM KONSTRUKSI, GHOST CURSOR & PRESET DUNIA
         // =========================================================================
 
-        function placeEntity(type, x, z, rotY = 0, silent = false) {
+        function placeEntity(type, x, z, rotY = 0, silent = false, spawnInitialKoi = true) {
             const y = getTerrainHeight(x, z);
 
             // Kuas Hutan Otomatis (Menumbuhkan 12 flora bervariasi sekaligus)
@@ -1176,12 +1207,13 @@
             }
 
             // Objek Statis / Lanskap
+            const entityId = Date.now() + Math.random();
             let mesh = null;
             if (type === 'rainforest_tree') mesh = createRainforestTree();
             else if (type === 'palm_fern') mesh = createPalmAndFern();
             else if (type === 'bamboo_flower') mesh = createBambooAndFlowers();
-            else if (type === 'koi_pond') mesh = createKoiPond(x, z, false);
-            else if (type === 'waterfall_cliff') mesh = createWaterfallCliff(x, z, rotY, false);
+            else if (type === 'koi_pond') mesh = createKoiPond(x, z, false, entityId, spawnInitialKoi);
+            else if (type === 'waterfall_cliff') mesh = createWaterfallCliff(x, z, rotY, false, entityId);
             else if (type === 'wooden_bridge') mesh = createWoodenBridge();
 
             if (!mesh) return;
@@ -1190,7 +1222,7 @@
             scene.add(mesh);
 
             placedObjects.push({
-                id: Date.now() + Math.random(),
+                id: entityId,
                 type,
                 x, y, z,
                 rotY,
@@ -1203,6 +1235,7 @@
         function updateGhostPreview() {
             if (ghostGroup) {
                 scene.remove(ghostGroup);
+                disposeObject3D(ghostGroup);
                 ghostGroup = null;
             }
             if (cameraMode === 'walk' || currentTool === 'demolish') return;
@@ -1249,7 +1282,30 @@
                 const obj = placedObjects[i];
                 if (Math.hypot(obj.x - point.x, obj.z - point.z) < 5.5) {
                     scene.remove(obj.mesh);
+                    disposeObject3D(obj.mesh);
                     placedObjects.splice(i, 1);
+
+                    // Bersihkan referensi perairan & air terjun terkait
+                    for (let w = waterFeatures.length - 1; w >= 0; w--) {
+                        if (waterFeatures[w].id === obj.id) {
+                            waterFeatures.splice(w, 1);
+                        }
+                    }
+                    for (let wf = waterfalls.length - 1; wf >= 0; wf--) {
+                        if (waterfalls[wf].id === obj.id) {
+                            waterfalls.splice(wf, 1);
+                        }
+                    }
+                    // Hapus ikan koi yang terikat pada kolam yang dihapus
+                    if (obj.type === 'koi_pond') {
+                        for (let a = animals.length - 1; a >= 0; a--) {
+                            if (animals[a].type === 'koi' && animals[a].pondId === obj.id) {
+                                scene.remove(animals[a].mesh);
+                                disposeObject3D(animals[a].mesh);
+                                animals.splice(a, 1);
+                            }
+                        }
+                    }
                     removed = true;
                     break;
                 }
@@ -1259,7 +1315,22 @@
                     const a = animals[i];
                     if (Math.hypot(a.pos.x - point.x, a.pos.z - point.z) < 4.5) {
                         scene.remove(a.mesh);
+                        disposeObject3D(a.mesh);
                         animals.splice(i, 1);
+                        removed = true;
+                        break;
+                    }
+                }
+            }
+            if (!removed) {
+                for (let i = birds.length - 1; i >= 0; i--) {
+                    const b = birds[i];
+                    const bx = b.mesh.position.x;
+                    const bz = b.mesh.position.z;
+                    if (Math.hypot(bx - point.x, bz - point.z) < 8.5) {
+                        scene.remove(b.mesh);
+                        disposeObject3D(b.mesh);
+                        birds.splice(i, 1);
                         removed = true;
                         break;
                     }
@@ -1272,15 +1343,24 @@
         }
 
         function clearWorld(notify = false) {
-            placedObjects.forEach(o => scene.remove(o.mesh));
+            placedObjects.forEach(o => {
+                scene.remove(o.mesh);
+                disposeObject3D(o.mesh);
+            });
             placedObjects.length = 0;
             waterFeatures.length = 0;
             waterfalls.length = 0;
 
-            birds.forEach(b => scene.remove(b.mesh));
+            birds.forEach(b => {
+                scene.remove(b.mesh);
+                disposeObject3D(b.mesh);
+            });
             birds.length = 0;
 
-            animals.forEach(a => scene.remove(a.mesh));
+            animals.forEach(a => {
+                scene.remove(a.mesh);
+                disposeObject3D(a.mesh);
+            });
             animals.length = 0;
 
             updateStats();
@@ -1755,7 +1835,8 @@
                         buildAviaryDome(domeRadius);
                     }
                     if (data.timeMode) setTimeOfDay(data.timeMode);
-                    (data.objects || []).forEach(o => placeEntity(o.type, o.x, o.z, o.rotY || 0, true));
+                    const hasSavedKoi = (data.animals || []).some(a => a.type === 'extra_koi');
+                    (data.objects || []).forEach(o => placeEntity(o.type, o.x, o.z, o.rotY || 0, true, !hasSavedKoi));
                     (data.birds || []).forEach(b => placeEntity(b.type, b.x, b.z, 0, true));
                     (data.animals || []).forEach(a => placeEntity(a.type, a.x, a.z, 0, true));
                     updateStats();
